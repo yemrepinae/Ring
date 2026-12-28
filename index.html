@@ -2,7 +2,12 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ring">
+<meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
 <title>Ring Saatleri</title>
 <style>
 :root{--bg:#f3f4f6;--card:#fff;--fg:#111827;--mut:#6b7280;--line:#e5e7eb;--r1:#dc2626;--r2:#2563eb;--r3:#059669}
@@ -32,6 +37,26 @@ td:last-child,th:last-child{text-align:right}
 .mut{color:var(--mut);font-size:14px}
 #best{font-size:18px}
 #best b{font-size:24px}
+
+/* Telefon düzeni (iPhone 14 Pro Max: 430x932) */
+html{-webkit-text-size-adjust:100%}
+body{font-size:17px;-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain}
+main{max-width:480px;padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 24px) calc(env(safe-area-inset-left) + 12px)}
+h1{font-size:24px}
+.box,.ring{border-radius:18px;margin-bottom:10px}
+select,input,button{min-height:48px;touch-action:manipulation}
+select{font-size:22px;font-weight:700;text-align:center;text-align-last:center;-webkit-appearance:none;appearance:none}
+input[type=time]{-webkit-appearance:none;appearance:none;display:block;min-width:0}
+#swap{width:48px;flex:none;font-size:22px}
+.seg button{min-height:44px;font-size:15px;padding:6px}
+details{margin-top:6px}
+summary{min-height:44px;display:flex;align-items:center;color:var(--mut);font-size:15px;cursor:pointer}
+summary::before{content:"🕒";margin-right:6px}
+.box:has(details){padding-bottom:6px}
+#best{text-align:center}
+#best b.big{display:block;font-size:40px;line-height:1.15;font-variant-numeric:tabular-nums}
+td{padding:11px 0}
+td:first-child{font-size:22px}
 </style>
 </head>
 <body>
@@ -47,8 +72,8 @@ td:last-child,th:last-child{text-align:right}
   <div class="seg" id="day">
     <button data-v="auto">Otomatik</button><button data-v="wd">Hafta içi</button><button data-v="we">Hafta sonu</button>
   </div>
-  <div style="margin-top:12px"><label for="at">Saat (boş bırakırsan şu an)</label>
-    <div class="row"><div><input type="time" id="at"></div><button id="now">Şimdi</button></div></div>
+  <details><summary>Başka bir saat seç</summary>
+    <div class="row"><div><input type="time" id="at" aria-label="Saat"></div><button id="now">Şimdi</button></div></details>
 </div>
 <div class="box" id="best"></div>
 <div id="out"></div>
@@ -99,6 +124,7 @@ function render(){
   const now=custom?mins(custom):t.h*60+t.m;
   const pad=n=>String(n).padStart(2,'0');
   $('clock').textContent=`${pad(t.h)}:${pad(t.m)}:${pad(t.s)} · ${typeName(type)} tarifesi`;
+  document.querySelector('summary').textContent=custom?`Seçili saat: ${custom} (şu an değil)`:'Başka bir saat seç';
   [...$('day').children].forEach(b=>b.classList.toggle('on',b.dataset.v===dayMode));
   if(from===to){$('best').textContent='Farklı iki durak seç.';$('out').innerHTML='';return}
   let best=null, html='';
@@ -115,7 +141,7 @@ function render(){
   });
   $('out').innerHTML=html;
   $('best').innerHTML=best
-    ?`En erken varış: <b style="color:var(--r${best.ring})">Ring ${best.ring}</b><br>${from} <b>${best.d}</b> → ${to} <b>${best.a}</b> <span class="mut">(${waitText(best.dep-now)}${best.dep>now?' sonra':''})</span>`
+    ?`En erken varış: <b style="color:var(--r${best.ring})">Ring ${best.ring}</b><b class="big">${best.d} → ${best.a}</b><span class="mut">${from} → ${to} · ${best.dep>now?waitText(best.dep-now)+' sonra':'şimdi kalkıyor'}</span>`
     :'Seçilen saatten sonra doğrudan sefer görünmüyor.';
 }
 
