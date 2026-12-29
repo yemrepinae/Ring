@@ -63,8 +63,14 @@ td:first-child{font-size:22px}
 .trip .route{font-size:14px;color:var(--mut);line-height:1.6;margin-top:2px}
 .trip .route b{color:var(--fg);background:color-mix(in srgb,var(--ra) 25%,transparent);border-radius:5px;padding:1px 4px}
 .trip.gone{opacity:.55}
-.aranote{margin-top:10px;padding:10px;border-radius:12px;border:2px solid var(--ra);font-size:16px}
-.aranote b{font-size:20px}
+.alts{margin-top:12px;text-align:left}
+.alt{display:grid;grid-template-columns:clamp(80px,23vw,98px) 1fr auto;column-gap:8px;align-items:baseline;border-top:1px solid var(--line);padding:9px 0;font-variant-numeric:tabular-nums}
+.alt:last-child{padding-bottom:0}
+.alt span{white-space:nowrap}
+.alt .n{font-weight:700;font-size:clamp(14px,4vw,17px)}
+.alt .t{font-weight:700;font-size:clamp(16px,5vw,21px)}
+.alt .k{font-size:clamp(13px,3.8vw,16px);color:var(--mut)}
+.alt .s{grid-column:2/4;font-size:13px;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -151,6 +157,41 @@ function araCard(all,from,to,now){
     <div class="mut">${mid?`Saatler aracın ilk kalkış noktasına aittir; ${from} durağına daha sonra gelir. `:''}Ara ringlerde varış saati yok.</div></section>`;
 }
 
+// Üst kutu: 1 büyük + 2 küçük, toplam 3 seçenek
+function renderTop(type,ara,from,to,now){
+  // normal ringler: en erken varışa göre
+  const reg=DATA[type].flatMap((ring,k)=>journeys(ring,from,to).filter(x=>x.dep>=now).map(x=>({...x,ring:k+1})))
+    .sort((x,y)=>x.arr-y.arr||y.dep-x.dep);
+  // ara ringler: aynı saatte birden fazlaysa bir kez (kendi durağından kalkan öncelikli)
+  const ar=[];
+  for(const x of ara.filter(x=>mins(x.t)>=now)){
+    const i=ar.findIndex(y=>y.t===x.t);
+    if(i<0)ar.push(x); else if(x.s[0]===from)ar[i]=x;
+  }
+  const best=reg[0], a=ar[0];
+  if(!best&&!a){$('best').textContent='Seçilen saatten sonra doğrudan sefer görünmüyor.';return}
+  // ara ring tek seçenek ya da bu duraktan daha erken kalkıyorsa en üste
+  const araFirst=a&&(!best||(a.s[0]===from&&mins(a.t)<best.dep));
+  // kalan 2 seçenek: ring için varış, ara ring için kalkış saatine göre (varışı yok)
+  const rest=[...reg.slice(araFirst?0:1).map(r=>({key:r.arr,dep:r.dep,r})),
+              ...ar.slice(araFirst?1:0).map(x=>({key:mins(x.t),dep:mins(x.t),x}))]
+    .sort((p,q)=>p.key-q.key||p.dep-q.dep).slice(0,2);
+  const soonText=d=>d>now?waitText(d-now)+' sonra':'şimdi kalkıyor';
+  let top;
+  if(araFirst){
+    top=`<b style="color:var(--ra)">⚡ Ara Ring</b><b class="big">${a.t}</b><span class="mut">${a.l} kalkar · ${from} → ${to} · ${soonText(mins(a.t))}</span>`;
+  }else{
+    // ara ring daha önce kalkıyorsa varışı bilinmediği için "en erken" denmez
+    const unsure=rest.some(o=>o.x&&o.dep<=best.dep);
+    top=`${unsure?'Normal ring:':'En erken varış:'} <b style="color:var(--r${best.ring})">Ring ${best.ring}</b><b class="big">${best.d} → ${best.a}</b><span class="mut">${from} → ${to} · ${soonText(best.dep)}</span>`;
+  }
+  const rows=rest.map(({r,x})=>r
+    ?`<div class="alt"><span class="n" style="color:var(--r${r.ring})">Ring ${r.ring}</span><span class="t">${r.d} → ${r.a}</span><span class="k">${waitText(r.dep-now)}</span></div>`
+    :`<div class="alt"><span class="n" style="color:var(--ra)">⚡ Ara Ring</span><span class="t">${x.t}</span><span class="k">${waitText(mins(x.t)-now)}</span>${x.s[0]!==from?`<span class="s">${x.l} kalkar</span>`:''}</div>`
+  ).join('');
+  $('best').innerHTML=top+(rows?`<div class="alts">${rows}</div>`:'');
+}
+
 function render(){
   const t=istanbul(), from=$('from').value, to=$('to').value;
   const type=dayMode==='auto'?typeOf(t.dow):dayMode;
@@ -161,11 +202,10 @@ function render(){
   document.querySelector('summary').textContent=custom?`Seçili saat: ${custom} (şu an değil)`:'Başka bir saat seç';
   [...$('day').children].forEach(b=>b.classList.toggle('on',b.dataset.v===dayMode));
   if(from===to){$('best').textContent='Farklı iki durak seç.';$('out').innerHTML='';return}
-  let best=null, html='';
+  let html='';
   DATA[type].forEach((ring,k)=>{
     const all=journeys(ring,from,to);
     const next=all.filter(x=>x.dep>=now).slice(0,5);
-    if(next[0]&&(!best||next[0].arr<best.arr))best={...next[0],ring:k+1};
     let body;
     if(!all.length) body='<div class="mut">Bu ring ile bu yönde doğrudan gidilmiyor.</div>';
     else if(!next.length) body=`<div class="mut">Bu saatten sonra sefer yok. Bu tarifede ilk sefer: <b>${all[0].d}</b></div>`;
@@ -174,24 +214,11 @@ function render(){
     html+=`<section class="ring" style="--c:var(--r${k+1})"><h2>Ring ${k+1}</h2>${body}</section>`;
   });
   const ara=type==='wd'?araFor(from,to):[];
-  const a=ara.find(x=>mins(x.t)>=now);
   const card=araCard(ara,from,to,now);
   // 1 saat içinde ara ring varsa en üstte, yoksa Ring 3'ün altında göster
   const soon=ara.some(x=>mins(x.t)-now<=60&&alive(x,from,now));
   $('out').innerHTML=soon?card+html:html+card;
-  const own=a&&a.s[0]===from;
-  const w=a?mins(a.t)-now:0, when=w>0?waitText(w)+' sonra':'şimdi kalkıyor';
-  let top='';
-  if(a&&(!best||(own&&mins(a.t)<best.dep))){
-    // ara ring tek seçenek ya da bu duraktan daha erken kalkıyor
-    top=`<b style="color:var(--ra)">⚡ Ara Ring</b><b class="big">${a.t}</b><span class="mut">${a.l} kalkar · ${from} → ${to} · ${when}</span>`;
-    if(best) top+=`<div class="aranote" style="border-color:var(--r${best.ring})">Varış saati belli ilk ring: <b style="color:var(--r${best.ring})">Ring ${best.ring}</b><br><span class="mut">${best.d} → ${best.a}</span></div>`;
-  }else if(best){
-    const note=a&&(mins(a.t)<=best.dep||w<=30);
-    top=`${note?'Normal ring:':'En erken varış:'} <b style="color:var(--r${best.ring})">Ring ${best.ring}</b><b class="big">${best.d} → ${best.a}</b><span class="mut">${from} → ${to} · ${best.dep>now?waitText(best.dep-now)+' sonra':'şimdi kalkıyor'}</span>`;
-    if(note) top+=`<div class="aranote">⚡ Ara Ring de var: <b>${a.t}</b><br><span class="mut">${a.l} kalkar · ${when}</span></div>`;
-  }
-  $('best').innerHTML=top||'Seçilen saatten sonra doğrudan sefer görünmüyor.';
+  renderTop(type,ara,from,to,now);
 }
 
 let saved=['1050','G1'];
